@@ -1,0 +1,24 @@
+# 构建产物与本地环境
+build/
+*.apk
+*.ap_
+*.dex
+*.zip
+
+# 签名文件（绝不提交）
+*.keystore
+*.jks
+*.p12
+*.bks
+*.ks
+keystore*
+!docs/*.png
+
+# 编辑器 / 系统
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+*.swp
+*~
