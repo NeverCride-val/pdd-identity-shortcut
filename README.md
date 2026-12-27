@@ -1,6 +1,6 @@
 # 拼多多身份码 · 一键快捷入口
 
-> 一个零权限、无界面、单次点击即可直达拼多多「身份码」页面的 Android 小工具。
+> 一个零权限、无界面、单次点击即可直达拼多多「取快递 / 身份码」页面的 Android 小工具。
 > A zero-permission, no-UI Android shortcut that opens Pinduoduo's parcel identity-code page in one tap.
 
 ![platform](https://img.shields.io/badge/Android-5.0%2B-3DDC84?logo=android&logoColor=white)
@@ -13,14 +13,14 @@
 ## 项目定位
 
 去驿站取件时，打开拼多多 → 找到「取快递」→ 切到「身份码」，通常要点三四下。
-本项目把这一步压缩成**一次点击**：桌面点图标，直接落到拼多多身份码页面。
+本项目把这一步压缩成**一次点击**：桌面点图标，直接落到拼多多取快递页（含身份码入口）。
 
 它不替代拼多多，也不与拼多多存在任何隶属关系；本质是一个**深链跳板**——
 把 `pinduoduo://` 协议交给系统路由，由拼多多自己去打开对应页面。
 
 设计上刻意做了减法：
 
-- **没有界面**：Activity 使用系统 `Theme.NoDisplay`，全程不绘制窗口，不会闪白屏，也不会在「最近任务」里留下卡片。
+- **没有界面**：Activity 使用系统透明主题，全程不绘制任何内容，不会闪白屏，也不会在「最近任务」里留下卡片。
 - **没有权限**：清单中不申请任何权限，没有网络能力，没有 Service / 广播 / 定时任务。
 - **没有数据**：不读取、不存储、不上传任何内容，退出后任务栈一并移除。
 
@@ -28,27 +28,31 @@
 
 | 功能 | 说明 |
 | --- | --- |
-| 一键直达 | 点击桌面图标，直接打开拼多多「身份码」页面 |
+| 一键直达 | 点击桌面图标，直接打开拼多多取快递 / 身份码页面 |
+| 冷启动预热 | 先拉起拼多多主界面预热进程，再发深链，解决冷启动时拼多多只落首页的问题 |
+| 多次补发 | 深链在 0ms / 1.2s / 2s 各发一次，适应不同机型的启动耗时 |
 | 三级降级 | 主深链 → 简化深链 → 启动拼多多主界面，逐级兜底 |
-| 无界面启动 | `Theme.NoDisplay`，不绘制任何 UI，无闪屏 |
+| 无界面启动 | 透明主题，不绘制任何 UI，无闪屏 |
 | 无后台残留 | `finishAndRemoveTask()` + `excludeFromRecents` + `noHistory` |
 | 未安装提示 | 检测不到拼多多时弹出 Toast 提示，不崩溃 |
 | 零权限 | 不申请任何权限，无网络请求 |
 
-降级顺序（全部包在 `try/catch` 中，失败自动尝试下一项）：
+### 为什么需要「预热 + 补发」
 
-1. `pinduoduo://com.xunmeng.pinduoduo/mdkd/package` —— 直达身份码页
-2. `pinduoduo://com.xunmeng.pinduoduo/`
-3. `pinduoduo://`
-4. 以上全部失败 → `getLaunchIntentForPackage("com.xunmeng.pinduoduo")` 打开拼多多主界面
-5. 仍未找到拼多多 → Toast 提示「未检测到拼多多，请先安装并启用拼多多」
+实测发现拼多多对深链的处理分两种情况：
+
+- **拼多多已在后台/前台**：直接发 `pinduoduo://com.xunmeng.pinduoduo/mdkd/package` 就能路由到取快递页。
+- **拼多多处于冷启动（进程未运行）**：单独发深链时，拼多多会忽略路径直接落到**首页**。
+
+因此 App 采用「先拉起拼多多主界面预热进程 → 再发深链」的顺序，并在 1.2s、2s 各补发一次，
+覆盖不同性能机型的启动耗时。全部完成后再 `finishAndRemoveTask()` 退出，避免过早结束把启动请求一起取消。
 
 ## 适用场景
 
 - 经常去驿站 / 快递柜取件，需要频繁出示拼多多身份码
 - 希望把「取件码」固化到桌面，减少在应用内逐层点击
 - 老人机 / 简易桌面场景：桌面一个大图标，点一下就能出码
-- 作为 Android 深链跳转与「无界面 Activity」的最小示例学习参考
+- 作为 Android 深链跳转、进程预热与「无界面 Activity」的最小示例学习参考
 
 ## 安装与使用
 
@@ -66,11 +70,11 @@
 
 ## 示例与说明
 
-应用本身没有任何界面，因此不存在「应用截图」——点图标后看到的就是拼多多自己的页面。
+应用本身没有自己的界面，点图标后看到的就是拼多多自己的页面。
 
 | 图标 | 跳转流程 |
 | --- | --- |
-| ![icon](docs/icon.png) | 点击图标 → 构造 VIEW Intent → 系统路由 → 拼多多身份码页 |
+| ![icon](docs/icon.png) | 点击图标 → 预热拼多多 → 发深链 → 系统路由 → 取快递 / 身份码页 |
 
 跳转流程示意：
 
@@ -78,39 +82,57 @@
 桌面点击图标
       │
       ▼
-MainActivity（Theme.NoDisplay，无窗口）
+MainActivity（透明主题，无可见界面）
       │  onCreate
-      ▼
-Intent(ACTION_VIEW, pinduoduo://com.xunmeng.pinduoduo/mdkd/package)
-      │  startActivity + finishAndRemoveTask
-      ▼
-系统路由到拼多多 ──► 身份码页（一次点击到位）
+      ├─► ① startActivity(拼多多主界面)      预热进程
+      ├─► ② sendDeepLink()                   立即发深链
       │
-      └─ 失败 → 依次尝试简化深链 → 拼多多主界面 → Toast 提示
+      ├─ 1200ms 后 ─► sendDeepLink()         补发（冷启动已就绪）
+      ├─ 2000ms 后 ─► sendDeepLink()         再补发
+      └─ 2800ms 后 ─► finishAndRemoveTask()  结束自己
+                             │
+                             ▼
+                拼多多「取快递 / 身份码」页
 ```
 
 核心逻辑（等价 Kotlin 描述）：
 
 ```kotlin
-val deepLinks = listOf(
-    "pinduoduo://com.xunmeng.pinduoduo/mdkd/package",
-    "pinduoduo://com.xunmeng.pinduoduo/",
-    "pinduoduo://"
-)
+val pddLaunch = packageManager.getLaunchIntentForPackage("com.xunmeng.pinduoduo")
+if (pddLaunch == null) {
+    Toast.makeText(this, "未检测到拼多多，请先安装并启用拼多多", Toast.LENGTH_LONG).show()
+    finishAndRemoveTask()
+    return
+}
 
-for (url in deepLinks) {
-    try {
-        startActivity(
-            Intent(Intent.ACTION_VIEW, Uri.parse(url))
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        )
-        finishAndRemoveTask()
-        return
-    } catch (e: Exception) {
-        // 换下一个深链
+// ① 预热：冷启动时先把拼多多进程拉起来
+startActivity(pddLaunch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+// ② 立即发深链（热启动时这一发就能命中）
+sendDeepLink()
+
+// ③ 补发两次，覆盖冷启动耗时
+handler.postDelayed(::sendDeepLink, 1200)
+handler.postDelayed(::sendDeepLink, 2000)
+// ④ 延迟退出，避免取消刚发起的启动
+handler.postDelayed(::finishAndRemoveTask, 2800)
+
+fun sendDeepLink() {
+    listOf(
+        "pinduoduo://com.xunmeng.pinduoduo/mdkd/package",
+        "pinduoduo://com.xunmeng.pinduoduo/",
+        "pinduoduo://"
+    ).forEach { url ->
+        try {
+            startActivity(
+                Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+            return
+        } catch (_: Exception) {
+            // 换下一个深链
+        }
     }
 }
-// 全部失败：打开拼多多主界面，或提示未安装
 ```
 
 ## 技术参数
@@ -119,7 +141,7 @@ for (url in deepLinks) {
 | --- | --- |
 | 应用名 | 拼多多身份码 |
 | 包名 | `com.example.pddidentity` |
-| 版本 | 1.4（versionCode 5） |
+| 版本 | 1.5（versionCode 6） |
 | 最低系统 | Android 5.0（API 21） |
 | 目标 SDK | 33 |
 | 权限 | 无 |
@@ -130,7 +152,7 @@ for (url in deepLinks) {
 
 ```
 .
-├── AndroidManifest.xml          # 清单：无界面 Activity、包可见性、图标
+├── AndroidManifest.xml          # 清单：透明主题 Activity、包可见性、图标
 ├── build.sh                     # 一键构建脚本（smali + aapt2 + apksigner）
 ├── docs/
 │   └── icon.png                 # README 展示用图标
@@ -146,7 +168,9 @@ for (url in deepLinks) {
 │       └── strings.xml          # 应用名
 ├── smali/
 │   └── com/example/pddidentity/
-│       └── MainActivity.smali   # 全部业务逻辑
+│       ├── MainActivity.smali   # 跳转逻辑：预热、深链、延迟退出
+│       ├── MainActivity$1.smali # 延迟补发深链的 Runnable
+│       └── MainActivity$2.smali # 延迟结束 Activity 的 Runnable
 ├── tools/
 │   └── make_icon.py             # 图标生成脚本（PIL）
 ├── LICENSE
@@ -184,6 +208,7 @@ python3 tools/make_icon.py   # 依赖 Pillow
 ## 已知限制
 
 - 依赖拼多多自身注册的 `pinduoduo://` 协议；若拼多多改协议或移除页面，跳转会降级到拼多多主界面
+- 冷启动路径依赖固定延时（1.2s / 2s），极慢机型上仍可能只到首页
 - 应用分身 / 多开环境下可能打开主应用而非分身
 - 拼多多未登录时会落在登录页，这是拼多多自身的行为
 - 目标 SDK 为 33；如需上架应用商店，需要自行提升并调整合规配置
